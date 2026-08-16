@@ -1,0 +1,10 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+ultralytics>=8.3.237
+opencv-python-headless>=4.9
+numpy>=1.26
+
+# Optional - only needed if you swap in the standalone YOLOv12 fork instead
+# of ultralytics' built-in YOLO11/YOLO26:
+#   pip install git+https://github.com/sunsmarterjie/yolov12

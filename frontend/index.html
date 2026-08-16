@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hazard Vision — Multi-Hazard Monitoring Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0B0F14;
+    --panel: #131A22;
+    --panel-raised: #171F28;
+    --line: #23303B;
+    --text: #E8EDF2;
+    --muted: #7C8A97;
+    --dim: #4A5762;
+    --critical: #FF4757;
+    --warning: #FFB020;
+    --safe: #33C481;
+    --accent: #4FA8FF;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--panel-raised), var(--panel));
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  .brand-mark {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 10px var(--accent);
+  }
+  .brand h1 {
+    font-family: var(--font-display); font-size: 17px; font-weight: 700;
+    letter-spacing: 0.03em; margin: 0; text-transform: uppercase;
+  }
+  .brand span { color: var(--muted); font-weight: 500; }
+  .status-chip {
+    font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+    display: flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); border-radius: 20px; padding: 5px 12px;
+  }
+  .status-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .status-chip.live .dot { background: var(--safe); box-shadow: 0 0 6px var(--safe); }
+  .status-chip.offline .dot { background: var(--critical); box-shadow: 0 0 6px var(--critical); }
+
+  /* ---------- layout ---------- */
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 340px;
+    gap: 18px; padding: 18px 22px; max-width: 1400px; width: 100%; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 {
+    font-family: var(--font-display); font-size: 12px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); margin: 0; font-weight: 600;
+  }
+
+  /* ---------- video feed ---------- */
+  .feed-wrap { position: relative; background: #000; aspect-ratio: 4 / 3; }
+  video, canvas.overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  }
+  canvas.overlay { pointer-events: none; }
+  .scanline {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.55; animation: sweep 3.2s linear infinite; pointer-events: none;
+  }
+  @keyframes sweep { 0% { top: 0%; } 100% { top: 100%; } }
+  .feed-placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; color: var(--dim);
+    font-family: var(--font-mono); font-size: 13px; text-align: center; padding: 20px;
+  }
+
+  .controls { display: flex; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  button {
+    font-family: var(--font-body); font-weight: 600; font-size: 13px;
+    border-radius: 7px; border: 1px solid var(--line); background: var(--panel-raised);
+    color: var(--text); padding: 9px 16px; cursor: pointer; transition: border-color .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #051018; }
+  button.primary:hover { filter: brightness(1.08); }
+  input[type=file] { display: none; }
+  .latency { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--muted); align-self: center; }
+
+  /* ---------- hazard board (signature element) ---------- */
+  .board-list { display: flex; flex-direction: column; }
+  .board-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 16px;
+    border-bottom: 1px solid var(--line); font-size: 13px;
+  }
+  .board-row:last-child { border-bottom: none; }
+  .led {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--dim);
+    flex-shrink: 0; transition: background .2s, box-shadow .2s;
+  }
+  .board-row.critical .led.on { background: var(--critical); box-shadow: 0 0 8px var(--critical); animation: pulse 1s ease-in-out infinite; }
+  .board-row.warning .led.on { background: var(--warning); box-shadow: 0 0 8px var(--warning); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  .board-row .label { flex: 1; }
+  .board-row .tag {
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.05em;
+    padding: 2px 7px; border-radius: 4px; text-transform: uppercase;
+  }
+  .tag.ready { color: var(--safe); background: rgba(51,196,129,0.12); }
+  .tag.pending { color: var(--dim); background: rgba(74,87,98,0.2); }
+
+  /* ---------- alert log ---------- */
+  .log-list { flex: 1; overflow-y: auto; max-height: 280px; }
+  .log-empty { padding: 20px 16px; color: var(--dim); font-size: 12px; font-family: var(--font-mono); }
+  .log-row { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  .log-row .bar { width: 3px; border-radius: 2px; flex-shrink: 0; }
+  .log-row.critical .bar { background: var(--critical); }
+  .log-row.warning .bar { background: var(--warning); }
+  .log-row.info .bar { background: var(--dim); }
+  .log-row .meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); display: block; margin-top: 2px; }
+  .log-row .msg { font-size: 13px; }
+
+  footer { padding: 10px 22px; text-align: center; color: var(--dim); font-size: 11px; font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <h1>Hazard Vision <span>/ monitoring console</span></h1>
+  </div>
+  <div class="status-chip" id="apiStatus"><span class="dot"></span><span id="apiStatusText">connecting…</span></div>
+  <div class="status-chip" id="modelStatus"><span class="dot"></span><span>YOLO11n · SAM2</span></div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Live Feed</h2>
+      <span class="latency" id="latency">—</span>
+    </div>
+    <div class="feed-wrap" id="feedWrap">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas class="overlay" id="overlay"></canvas>
+      <div class="scanline" id="scanline" style="display:none;"></div>
+      <div class="feed-placeholder" id="placeholder">
+        NO SIGNAL<br>Start the camera or upload an image to begin monitoring
+      </div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="btnStart">Start Camera</button>
+      <button id="btnStop" disabled>Stop</button>
+      <button id="btnUpload">Upload Image</button>
+      <input type="file" id="fileInput" accept="image/*" />
+    </div>
+  </section>
+
+  <aside style="display:flex; flex-direction:column; gap:18px;">
+    <section class="panel">
+      <div class="panel-head"><h2>Hazard Board</h2></div>
+      <div class="board-list" id="board"></div>
+    </section>
+
+    <section class="panel" style="flex:1;">
+      <div class="panel-head"><h2>Alert Log</h2></div>
+      <div class="log-list" id="log">
+        <div class="log-empty">No alerts yet. Detections will appear here in real time.</div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer>Multi-hazard vision pipeline · YOLO detection + SAM2 segmentation · runs entirely against your local backend</footer>
+
+<script>
+const API_BASE = window.location.origin;
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const ctx = overlay.getContext('2d');
+const placeholder = document.getElementById('placeholder');
+const scanline = document.getElementById('scanline');
+const latencyEl = document.getElementById('latency');
+const boardEl = document.getElementById('board');
+const logEl = document.getElementById('log');
+const apiStatus = document.getElementById('apiStatus');
+const apiStatusText = document.getElementById('apiStatusText');
+
+const SEVERITY_COLOR = { critical: '#FF4757', warning: '#FFB020', info: '#7C8A97' };
+let hazardClasses = [];
+let detectLoopHandle = null;
+let stream = null;
+
+// ---------- Hazard board ----------
+async function loadClasses() {
+  try {
+    const res = await fetch(`${API_BASE}/api/classes`);
+    hazardClasses = await res.json();
+    apiStatus.classList.add('live'); apiStatus.classList.remove('offline');
+    apiStatusText.textContent = 'backend online';
+  } catch (e) {
+    apiStatus.classList.add('offline');
+    apiStatusText.textContent = 'backend offline';
+    hazardClasses = [];
+  }
+  renderBoard();
+}
+
+function renderBoard() {
+  boardEl.innerHTML = '';
+  hazardClasses.forEach(hz => {
+    const row = document.createElement('div');
+    row.className = `board-row ${hz.severity}`;
+    row.id = `board-${hz.key}`;
+    row.innerHTML = `
+      <div class="led" id="led-${hz.key}"></div>
+      <div class="label">${hz.label}</div>
+      <div class="tag ${hz.ready ? 'ready' : 'pending'}">${hz.ready ? 'ready' : 'no model'}</div>
+    `;
+    boardEl.appendChild(row);
+  });
+}
+
+function pulseHazard(key) {
+  const led = document.getElementById(`led-${key}`);
+  if (!led) return;
+  led.classList.add('on');
+  clearTimeout(led._t);
+  led._t = setTimeout(() => led.classList.remove('on'), 2500);
+}
+
+// ---------- Alert log ----------
+function addLogEntries(alerts) {
+  const real = alerts.filter(a => a.hazard !== '_system');
+  if (real.length === 0) return;
+  const empty = logEl.querySelector('.log-empty');
+  if (empty) empty.remove();
+  real.forEach(a => {
+    pulseHazard(a.hazard);
+    const row = document.createElement('div');
+    row.className = `log-row ${a.severity}`;
+    const time = new Date(a.ts * 1000).toLocaleTimeString();
+    row.innerHTML = `
+      <div class="bar"></div>
+      <div>
+        <div class="msg">${a.message}</div>
+        <span class="meta">${time} · conf ${Math.round(a.confidence * 100)}%</span>
+      </div>`;
+    logEl.prepend(row);
+  });
+  while (logEl.children.length > 60) logEl.removeChild(logEl.lastChild);
+}
+
+// ---------- Drawing ----------
+function drawAlerts(alerts, frameW, frameH) {
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  const scaleX = overlay.width / frameW;
+  const scaleY = overlay.height / frameH;
+  alerts.forEach(a => {
+    const color = SEVERITY_COLOR[a.severity] || '#7C8A97';
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+    ctx.font = '12px JetBrains Mono, monospace';
+    if (a.shape === 'box' && a.box) {
+      const [x1, y1, x2, y2] = a.box;
+      ctx.strokeRect(x1 * scaleX, y1 * scaleY, (x2 - x1) * scaleX, (y2 - y1) * scaleY);
+      ctx.fillText(`${a.label} ${Math.round(a.confidence * 100)}%`, x1 * scaleX + 4, y1 * scaleY - 6);
+    } else if (a.shape === 'polygon' && a.polygon && a.polygon.length > 1) {
+      ctx.beginPath();
+      a.polygon.forEach(([x, y], i) => {
+        const px = x * scaleX, py = y * scaleY;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      });
+      ctx.closePath(); ctx.globalAlpha = 0.18; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
+      const [lx, ly] = a.polygon[0];
+      ctx.fillText(`${a.label} ${Math.round(a.confidence * 100)}%`, lx * scaleX + 4, ly * scaleY - 6);
+    }
+  });
+}
+
+async function sendFrame(blob) {
+  const form = new FormData();
+  form.append('file', blob, 'frame.jpg');
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`${API_BASE}/api/detect`, { method: 'POST', body: form });
+    const data = await res.json();
+    latencyEl.textContent = `latency ${data.latency_ms}ms · rtt ${Math.round(performance.now() - t0)}ms`;
+    drawAlerts(data.alerts, data.frame_size[0], data.frame_size[1]);
+    addLogEntries(data.alerts);
+    apiStatus.classList.add('live'); apiStatus.classList.remove('offline');
+    apiStatusText.textContent = 'backend online';
+  } catch (e) {
+    apiStatus.classList.add('offline'); apiStatus.classList.remove('live');
+    apiStatusText.textContent = 'backend offline';
+  }
+}
+
+// ---------- Camera loop ----------
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 960, height: 720 } });
+  } catch (e) {
+    alert('Could not access camera: ' + e.message);
+    return;
+  }
+  video.srcObject = stream;
+  placeholder.style.display = 'none';
+  scanline.style.display = 'block';
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+
+  video.onloadedmetadata = () => {
+    overlay.width = video.videoWidth;
+    overlay.height = video.videoHeight;
+  };
+
+  const capture = document.createElement('canvas');
+  const cctx = capture.getContext('2d');
+  detectLoopHandle = setInterval(async () => {
+    if (!video.videoWidth) return;
+    capture.width = video.videoWidth;
+    capture.height = video.videoHeight;
+    cctx.drawImage(video, 0, 0);
+    capture.toBlob(blob => { if (blob) sendFrame(blob); }, 'image/jpeg', 0.8);
+  }, 900); // throttle: don't hammer the model faster than it can realistically infer
+}
+
+function stopCamera() {
+  if (detectLoopHandle) clearInterval(detectLoopHandle);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  placeholder.style.display = 'flex';
+  scanline.style.display = 'none';
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+}
+
+// ---------- Upload flow ----------
+document.getElementById('btnUpload').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  stopCamera();
+  const img = new Image();
+  img.onload = () => {
+    overlay.width = img.width; overlay.height = img.height;
+    placeholder.style.display = 'none';
+    video.style.display = 'none';
+    overlay.style.background = `center / cover no-repeat url(${img.src})`;
+  };
+  img.src = URL.createObjectURL(file);
+  sendFrame(file);
+};
+
+document.getElementById('btnStart').onclick = () => { video.style.display='block'; overlay.style.background='none'; startCamera(); };
+document.getElementById('btnStop').onclick = stopCamera;
+
+loadClasses();
+setInterval(loadClasses, 15000); // keep "ready/no model" tags fresh if weights are hot-swapped
+</script>
+</body>
+</html>
